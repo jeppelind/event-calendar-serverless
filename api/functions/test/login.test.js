@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
-const login = require('../dist/login').default;
+const { login } = require('../dist/login');
 const { stubDb, callHttp } = require('./helpers');
 
 const user = {
@@ -38,7 +38,7 @@ test('login gives an unknown user the same answer as a wrong password', async (t
 
 test('login requires both email and password', async (t) => {
     stubDb(t);
-    for (const body of [undefined, {}, { email: user.email }, { password: 'x' }]) {
+    for (const body of [undefined, 'not json', 'null', {}, { email: user.email }, { password: 'x' }]) {
         const res = await callHttp(login, { body });
         assert.equal(res.status, 400);
         assert.equal(res.body, 'Missing required parameters');

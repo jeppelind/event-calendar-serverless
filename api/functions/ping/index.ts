@@ -1,12 +1,13 @@
-import { AzureFunction, Context, HttpRequest } from "@azure/functions"
+import { app, HttpRequest, HttpResponseInit, InvocationContext } from "@azure/functions";
 
-const httpTrigger: AzureFunction = async function (context: Context, req: HttpRequest): Promise<void> {
+export const ping = async (_request: HttpRequest, context: InvocationContext): Promise<HttpResponseInit> => {
     context.log('HTTP trigger function processed a request.');
 
-    context.res = {
-        body: 'pong'
-    };
-
+    return { body: 'pong' };
 };
 
-export default httpTrigger;
+app.http('ping', {
+    methods: ['GET'],
+    authLevel: 'anonymous',
+    handler: ping,
+});

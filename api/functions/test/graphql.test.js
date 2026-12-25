@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const graphql = require('../dist/graphql').default;
+const { graphql } = require('../dist/graphql');
 const { clearEventCache } = require('../dist/graphql/cache');
 const { stubDb, callGraphql } = require('./helpers');
 

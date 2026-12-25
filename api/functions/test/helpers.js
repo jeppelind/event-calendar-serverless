@@ -1,5 +1,6 @@
 // Tests run against the compiled output in dist/ with the database layer stubbed,
 // so they never need (or touch) a real database.
+const { HttpRequest, InvocationContext } = require('@azure/functions');
 const db = require('../dist/lib/mongodb').default;
 
 const stubDb = (t, overrides = {}) => {
@@ -13,30 +14,33 @@ const stubDb = (t, overrides = {}) => {
     return db;
 };
 
-const callHttp = async (handler, req) => {
-    const context = { log: () => {}, res: undefined };
-    await handler(context, { query: {}, headers: {}, ...req });
-    return context.res;
+const createContext = () => new InvocationContext({ functionName: 'test', logHandler: () => {} });
+
+const callHttp = (handler, { method = 'POST', query = {}, body } = {}) => {
+    const url = new URL('http://localhost/');
+    Object.entries(query).forEach(([key, value]) => url.searchParams.set(key, value));
+    const request = new HttpRequest({
+        method,
+        url: url.href,
+        headers: { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : { string: typeof body === 'string' ? body : JSON.stringify(body) },
+    });
+    return handler(request, createContext());
 };
 
-// The Apollo handler answers through context.done rather than a return value.
-const callGraphql = (handler, { query, variables, token }) =>
-    new Promise((resolve, reject) => {
-        const headers = { 'content-type': 'application/json' };
-        if (token) {
-            headers.authorization = `Bearer ${token}`;
-        }
-        const context = {
-            log: () => {},
-            done: (err, res) => (err ? reject(err) : resolve({ ...res, json: JSON.parse(res.body) })),
-        };
-        handler(context, {
-            method: 'POST',
-            url: 'http://localhost/graphql',
-            headers,
-            query: {},
-            body: { query, variables },
-        });
+const callGraphql = async (handler, { query, variables, token }) => {
+    const headers = { 'content-type': 'application/json' };
+    if (token) {
+        headers.authorization = `Bearer ${token}`;
+    }
+    const request = new HttpRequest({
+        method: 'POST',
+        url: 'http://localhost/graphql',
+        headers,
+        body: { string: JSON.stringify({ query, variables }) },
     });
+    const res = await handler(request, createContext());
+    return { ...res, json: JSON.parse(res.body) };
+};
 
 module.exports = { stubDb, callHttp, callGraphql };

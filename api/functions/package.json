@@ -2,31 +2,31 @@
   "name": "functions",
   "version": "1.0.0",
   "description": "",
+  "main": "dist/{graphql,login,ping}/index.js",
   "scripts": {
+    "prebuild": "npm run gen",
     "build": "tsc",
     "watch": "tsc -w",
-    "prestart": "npm run build && npm run gen",
+    "prestart": "npm run build",
     "start": "func start",
-    "pretest": "npm run gen && npm run build",
+    "pretest": "npm run build",
     "test": "node --test test/*.test.js",
     "gen": "graphql-codegen --config ./graphql/codegen.yaml"
   },
   "dependencies": {
-    "@graphql-tools/graphql-file-loader": "^7.5.13",
-    "@graphql-tools/load": "^7.8.8",
-    "@graphql-tools/schema": "^9.0.12",
-    "apollo-server-azure-functions": "^3.11.1",
+    "@apollo/server": "^5.5.5",
+    "@as-integrations/azure-functions": "^0.3.0",
+    "@azure/functions": "^4.17.1",
     "bcryptjs": "^2.4.3",
-    "graphql": "^16.6.0",
+    "graphql": "^16.15.0",
     "mongoose": "^6.8.0"
   },
   "devDependencies": {
-    "@azure/functions": "^3.0.0",
     "@graphql-codegen/cli": "^2.16.1",
     "@graphql-codegen/typescript": "^2.8.5",
     "@graphql-codegen/typescript-resolvers": "^2.7.10",
     "@types/bcryptjs": "^2.4.2",
-    "@types/node": "16.x",
-    "typescript": "^4.0.0"
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
   }
 }

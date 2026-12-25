@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const ping = require('../dist/ping').default;
+const { ping } = require('../dist/ping');
 const { callHttp } = require('./helpers');
 
 test('ping answers pong', async () => {
