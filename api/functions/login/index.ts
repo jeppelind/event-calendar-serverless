@@ -30,9 +30,8 @@ const readBody = async (request: HttpRequest): Promise<Credentials> => {
 }
 
 export const login = async (request: HttpRequest): Promise<HttpResponseInit> => {
-    const body = await readBody(request);
-    const email = request.query.get('email') || body.email;
-    const password = request.query.get('password') || body.password;
+    // Only the body is read, because URLs end up in logs.
+    const { email, password } = await readBody(request);
     if (!email || !password) {
         return { status: 400, body: 'Missing required parameters' };
     }

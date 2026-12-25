@@ -36,6 +36,13 @@ test('login gives an unknown user the same answer as a wrong password', async (t
     assert.equal(res.body, 'Wrong username or password');
 });
 
+test('login ignores credentials in the URL', async (t) => {
+    stubDb(t);
+    const res = await callHttp(login, { query: { email: user.email, password: 'correct-password' } });
+    assert.equal(res.status, 400);
+    assert.equal(res.body, 'Missing required parameters');
+});
+
 test('login requires both email and password', async (t) => {
     stubDb(t);
     for (const body of [undefined, 'not json', 'null', {}, { email: user.email }, { password: 'x' }]) {
