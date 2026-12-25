@@ -7,7 +7,8 @@
     "watch": "tsc -w",
     "prestart": "npm run build && npm run gen",
     "start": "func start",
-    "test": "echo \"No tests yet...\"",
+    "pretest": "npm run gen && npm run build",
+    "test": "node --test test/*.test.js",
     "gen": "graphql-codegen --config ./graphql/codegen.yaml"
   },
   "dependencies": {
