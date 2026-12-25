@@ -1,40 +1,54 @@
-import { GraphQLFileLoader } from "@graphql-tools/graphql-file-loader";
-import { loadSchemaSync } from "@graphql-tools/load";
-import { addResolversToSchema } from "@graphql-tools/schema";
-import { ApolloServer } from "apollo-server-azure-functions";
+import { ApolloServer } from "@apollo/server";
+import { startServerAndCreateHandler } from "@as-integrations/azure-functions";
+import { app, InvocationContext } from "@azure/functions";
+import { readFileSync } from "fs";
 import { join } from "path";
 import resolvers from "./resolvers";
+import { errorLogging, logError } from "./errorLogging";
 import db from '../lib/mongodb';
 
-const schema = loadSchemaSync(
-  join(__dirname, '..', '..', 'graphql', 'schema.graphql'),
-  {
-    loaders: [new GraphQLFileLoader()],
-  }
-);
+type User = Awaited<ReturnType<typeof db.findUserByToken>>;
 
-const server = new ApolloServer({
-  schema: addResolversToSchema({ schema, resolvers }),
-  context: async ({ request }) => {
-    let token: string = request.headers.authorization || '';
-    await db.init();
-    
-    if (token === '') {
-      return {};
-    }
-    if (token.startsWith('Bearer ')) {
-        token = token.substring(7);
-    }
-    
-    const user = await db.findUserByToken(token);
-    return { user };
-  }
+export type GraphQLContext = {
+  user?: User,
+  invocation: InvocationContext,
+}
+
+const typeDefs = readFileSync(join(__dirname, '..', '..', 'graphql', 'schema.graphql'), 'utf8');
+
+const server = new ApolloServer<GraphQLContext>({
+  typeDefs,
+  resolvers,
+  // Apollo only hides these by default when NODE_ENV is "production", which Azure doesn't set.
+  includeStacktraceInErrorResponses: false,
+  plugins: [errorLogging],
 });
 
-export default server.createHandler({
-  cors: {
-    origin: ['*'],
-    methods: ['GET', 'POST'],
-    allowedHeaders: ['access-control-allow-credentials', 'access-control-allow-origin', 'content-type']
+// CORS is handled by the Function App's own CORS settings in Azure.
+export const graphql = startServerAndCreateHandler(server, {
+  context: async ({ req, context: invocation }) => {
+    try {
+      let token = req.headers.get('authorization') || '';
+      await db.init();
+
+      if (token === '') {
+        return { invocation };
+      }
+      if (token.startsWith('Bearer ')) {
+        token = token.substring(7);
+      }
+
+      const user = await db.findUserByToken(token);
+      return { user, invocation };
+    } catch (error) {
+      logError(invocation, 'GraphQL request failed before it started', error);
+      throw error;
+    }
   },
+});
+
+app.http('graphql', {
+  methods: ['GET', 'POST'],
+  authLevel: 'anonymous',
+  handler: graphql,
 });
