@@ -14,7 +14,12 @@ export type GraphQLContext = {
 
 const typeDefs = readFileSync(join(__dirname, '..', '..', 'graphql', 'schema.graphql'), 'utf8');
 
-const server = new ApolloServer<GraphQLContext>({ typeDefs, resolvers });
+const server = new ApolloServer<GraphQLContext>({
+  typeDefs,
+  resolvers,
+  // Apollo only hides these by default when NODE_ENV is "production", which Azure doesn't set.
+  includeStacktraceInErrorResponses: false,
+});
 
 // CORS is handled by the Function App's own CORS settings in Azure.
 export const graphql = startServerAndCreateHandler(server, {

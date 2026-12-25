@@ -98,3 +98,14 @@ test('a user with write access can create, update and delete', async (t) => {
     assert.equal((await run(mutations.deleteEvent)).data.deleteEvent, 1);
     assert.equal(db.deleteEvent.mock.calls[0].arguments[0], 'id-1');
 });
+
+test('errors do not reveal stack traces', async (t) => {
+    stubDb(t, {
+        findEvents: async () => {
+            throw new Error('Database unavailable');
+        },
+    });
+    const { json } = await callGraphql(graphql, { query: '{ getUpcomingEvents { id } }' });
+    assert.equal(json.errors[0].extensions.code, 'INTERNAL_SERVER_ERROR');
+    assert.equal(json.errors[0].extensions.stacktrace, undefined);
+});
