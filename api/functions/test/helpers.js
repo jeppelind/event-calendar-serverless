@@ -14,7 +14,10 @@ const stubDb = (t, overrides = {}) => {
     return db;
 };
 
-const createContext = () => new InvocationContext({ functionName: 'test', logHandler: () => {} });
+const createContext = (logs = []) => new InvocationContext({
+    functionName: 'test',
+    logHandler: (level, ...args) => logs.push({ level, text: args.join(' ') }),
+});
 
 const callHttp = (handler, { method = 'POST', query = {}, body } = {}) => {
     const url = new URL('http://localhost/');
@@ -28,7 +31,7 @@ const callHttp = (handler, { method = 'POST', query = {}, body } = {}) => {
     return handler(request, createContext());
 };
 
-const callGraphql = async (handler, { query, variables, token }) => {
+const callGraphql = async (handler, { query, variables, token, logs }) => {
     const headers = { 'content-type': 'application/json' };
     if (token) {
         headers.authorization = `Bearer ${token}`;
@@ -39,7 +42,7 @@ const callGraphql = async (handler, { query, variables, token }) => {
         headers,
         body: { string: JSON.stringify({ query, variables }) },
     });
-    const res = await handler(request, createContext());
+    const res = await handler(request, createContext(logs));
     return { ...res, json: JSON.parse(res.body) };
 };
 

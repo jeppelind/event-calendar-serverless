@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { graphql } = require('../dist/graphql');
-const { clearEventCache } = require('../dist/graphql/cache');
+const { clearEventCache, getCachedEvents } = require('../dist/graphql/cache');
 const { stubDb, callGraphql } = require('./helpers');
 
 const events = [1, 2, 3].map((n) => ({
@@ -14,6 +14,8 @@ const events = [1, 2, 3].map((n) => ({
 const users = {
     reader: { name: 'Reader', role: 0 },
     writer: { name: 'Writer', role: 1 },
+    noRole: { name: 'No role' },
+    nullRole: { name: 'Null role', role: null },
 };
 const findUserByToken = async (token) => users[token] || null;
 
@@ -75,10 +77,12 @@ for (const [name, query] of Object.entries(mutations)) {
         }
     });
 
-    test(`${name} is refused for a read-only user`, async (t) => {
+    test(`${name} is refused for a user without write access`, async (t) => {
         stubDb(t, { findUserByToken });
-        const { json } = await callGraphql(graphql, { query, token: 'reader' });
-        assert.equal(json.errors[0].extensions.code, 'UNAUTHORIZED');
+        for (const token of ['reader', 'noRole', 'nullRole']) {
+            const { json } = await callGraphql(graphql, { query, token });
+            assert.equal(json.errors[0].extensions.code, 'UNAUTHORIZED');
+        }
     });
 }
 
@@ -108,4 +112,76 @@ test('errors do not reveal stack traces', async (t) => {
     const { json } = await callGraphql(graphql, { query: '{ getUpcomingEvents { id } }' });
     assert.equal(json.errors[0].extensions.code, 'INTERNAL_SERVER_ERROR');
     assert.equal(json.errors[0].extensions.stacktrace, undefined);
+});
+
+test('an event list read during a save is not kept', async (t) => {
+    let stored = [events[0]];
+    let finishSave;
+    stubDb(t, {
+        findUserByToken,
+        findEvents: async () => stored,
+        updateEvent: async () => {
+            await new Promise((resolve) => { finishSave = resolve; });
+            stored = [{ ...events[0], name: 'Changed' }];
+            return stored[0];
+        },
+    });
+    const read = async () => (await callGraphql(graphql, { query: '{ getUpcomingEvents { name } }' })).json.data.getUpcomingEvents[0].name;
+
+    const save = callGraphql(graphql, { query: mutations.updateEvent, token: 'writer' });
+    while (!finishSave) await new Promise(setImmediate);
+    assert.equal(await read(), 'Event 1');
+    finishSave();
+    await save;
+    assert.equal(await read(), 'Changed');
+});
+
+test('a slow read that started before a save is not kept', async () => {
+    let finishLoad;
+    const slowRead = getCachedEvents(() => new Promise((resolve) => { finishLoad = resolve; }));
+    clearEventCache(); // a change is saved while the list is loading
+    finishLoad([events[0]]);
+    await slowRead;
+    assert.deepEqual(await getCachedEvents(async () => [events[1]]), [events[1]]);
+});
+
+test('the cache expires after a minute', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const load = t.mock.fn(async () => events);
+    await getCachedEvents(load);
+    t.mock.timers.tick(59 * 1000);
+    await getCachedEvents(load);
+    assert.equal(load.mock.callCount(), 1);
+    t.mock.timers.tick(1000);
+    await getCachedEvents(load);
+    assert.equal(load.mock.callCount(), 2);
+});
+
+test('failures are logged, without secrets', async (t) => {
+    const error = new Error('Failed: mongodb://user:db-secret@host:10255/?ssl=true refused');
+    error.details = 'other-secret';
+    stubDb(t, { findUserByToken, createEvent: async () => { throw error; } });
+    const logs = [];
+    await callGraphql(graphql, { query: mutations.createEvent, token: 'writer', logs });
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].level, 'error');
+    assert.match(logs[0].text, /GraphQL error in createEvent: Error: Failed: \[connection string\] refused/);
+    assert.doesNotMatch(logs[0].text, /secret|writer/);
+});
+
+test('a failed database connection is logged', async (t) => {
+    stubDb(t, { init: async () => { throw new Error('No connection'); } });
+    const logs = [];
+    const { status } = await callGraphql(graphql, { query: '{ getUpcomingEvents { id } }', logs });
+    assert.equal(status, 500);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0].text, /No connection/);
+});
+
+test('mistakes by the caller are not logged as failures', async (t) => {
+    stubDb(t, { findUserByToken });
+    const logs = [];
+    await callGraphql(graphql, { query: mutations.createEvent, token: 'reader', logs });
+    await callGraphql(graphql, { query: '{ unknownField }', logs });
+    assert.deepEqual(logs, []);
 });

@@ -18,7 +18,8 @@ export const authorize = (user: user, requiredRole: number) => {
             }
         });
     }
-    if (user.role < requiredRole) {
+    // Written this way round so that a user without a role is refused.
+    if (!(user.role >= requiredRole)) {
         throw new GraphQLError('Unauthorized', {
             extensions: {
                 code: 'UNAUTHORIZED'
