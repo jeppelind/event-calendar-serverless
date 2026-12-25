@@ -2,7 +2,7 @@ import { EventModel } from "./types";
 
 // Other instances of the API can't tell this one about their changes, and events end
 // over time, so the list is never kept for longer than this.
-const MAX_AGE_MS = 60 * 1000;
+const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 let cache: { events: EventModel[], expires: number } | null = null;
 let version = 0;
