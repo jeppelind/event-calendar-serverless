@@ -145,11 +145,11 @@ test('a slow read that started before a save is not kept', async () => {
     assert.deepEqual(await getCachedEvents(async () => [events[1]]), [events[1]]);
 });
 
-test('the cache expires after a minute', async (t) => {
+test('the cache expires after six hours', async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
     const load = t.mock.fn(async () => events);
     await getCachedEvents(load);
-    t.mock.timers.tick(59 * 1000);
+    t.mock.timers.tick(6 * 60 * 60 * 1000 - 1000);
     await getCachedEvents(load);
     assert.equal(load.mock.callCount(), 1);
     t.mock.timers.tick(1000);
