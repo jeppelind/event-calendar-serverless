@@ -45,7 +45,7 @@ const resolvers: Resolvers = {
         } 
     },
     Event: {
-        id: event => event._id
+        id: event => event._id.toString()
     },
     Date: new GraphQLScalarType({
         name: 'Date',
